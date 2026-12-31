@@ -42,6 +42,7 @@ Stays in `my/org-dir' between semesters.")
 
 (setq inhibit-startup-screen t
       use-short-answers t)                     ; y/n instead of yes/no
+(add-to-list 'default-frame-alist '(fullscreen . fullboth))  ; open full screen (F11 toggles)
 (menu-bar-mode 1)                              ; menus stay visible
 (context-menu-mode 1)                          ; right-click menus, with Org items
 (load-theme 'modus-vivendi t)                  ; dark, high-contrast built-in theme
