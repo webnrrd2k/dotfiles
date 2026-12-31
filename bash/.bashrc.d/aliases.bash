@@ -45,7 +45,8 @@ alias clnstr='sed -r "s/\x1B\[([0-9]{1,3}(;[0-9]{1,2};?)?)?[mGK]//g"'
 alias ded='find . -type d -empty -delete'
 
 alias dirs='ls -1 -d */'
-alias dlyt="yt-dlp -f 'ba' -x --audio-format mp3 "
+# dlyt: old name for yt-dlpa (see the yt-dlp shortcuts below)
+alias dlyt='yt-dlpa'
 
 ##
 alias exts="find . -name '*.?*' -type f | rev | cut -d. -f1 | rev  | tr '[:upper:]' '[:lower:]' | sort | uniq --count | sort -rn"
@@ -144,11 +145,16 @@ alias x4='xsel --secondary'
 # --- yt-dlp shortcuts ----------------------------------------------------
 # All of these keep download-archive.txt in the current folder, so re-running
 # in the same folder skips anything already downloaded.
+# Audio downloads also cut SponsorBlock "music_offtopic" segments (talking,
+# skits, intros that aren't music) out of music videos.
+
+# yt-up             update yt-dlp; try this first when downloads start failing
+alias yt-up='yt-dlp -U'
 
 # yt-dl URL...      download video(s), named by title
 alias yt-dl='yt-dlp --download-archive download-archive.txt -o "%(title)s.%(ext)s"'
 # yt-dlpa URL...    best-quality mp3 with thumbnail and tags, "Artist - Title.mp3"
-alias yt-dlpa='yt-dlp -x --audio-format mp3 --audio-quality 0 --embed-thumbnail --download-archive download-archive.txt --add-metadata --parse-metadata "playlist_index:%(track_number)s" -o "%(artist)s - %(title)s.%(ext)s"'
+alias yt-dlpa='yt-dlp -x --audio-format mp3 --audio-quality 0 --embed-thumbnail --download-archive download-archive.txt --add-metadata --parse-metadata "playlist_index:%(track_number)s" --sponsorblock-remove music_offtopic -o "%(artist)s - %(title)s.%(ext)s"'
 #alias yt-dlpa='yt-dlp -x --audio-format mp3 --audio-quality 0 --embed-thumbnail --download-archive download-archive.txt --add-metadata --parse-metadata "playlist_index:%(playlist_index)s" -o "%(artist)s - %(title)s.%(ext)s"'
 # yt-dlpl URL...    download nothing, just mark the URL(s) as done in the archive
 alias yt-dlpl="yt-dlp --force-write-archive -s --download-archive download-archive.txt"
@@ -159,10 +165,18 @@ unalias yt-dlmix yt-ppl 2>/dev/null
 # yt-dlmix URL [MAX]   download a playlist or mix as mp3s into a folder named
 #                      after it, numbered "001 - Artist - Title.mp3".
 #                      Only the first MAX items (default 250).
+#                      Same quality, tags and cover art as yt-dlpa, with the
+#                      track number set from the playlist position. Pauses
+#                      2-6 s between songs so YouTube doesn't start refusing
+#                      requests (HTTP 429) on long playlists.
 yt-dlmix() {
     if (( $# < 1 || $# > 2 )); then echo "usage: yt-dlmix URL [MAX]" >&2; return 2; fi
     yt-dlp -I "1:${2:-250}" --download-archive download-archive.txt --yes-playlist \
-        -x --audio-format mp3 \
+        -x --audio-format mp3 --audio-quality 0 \
+        --add-metadata --embed-thumbnail \
+        --parse-metadata "playlist_index:%(track_number)s" \
+        --sponsorblock-remove music_offtopic \
+        --sleep-requests 0.75 --sleep-interval 2 --max-sleep-interval 6 \
         -o "%(playlist_title)s/%(playlist_index)03d - %(artist)s - %(title)s.%(ext)s" \
         "$1"
 }

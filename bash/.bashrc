@@ -5,11 +5,23 @@ if [ -f /etc/bashrc ]; then
     . /etc/bashrc
 fi
 
+# path_prepend DIR...
+#   Put the DIRs at the front of PATH, in the order given, skipping any that
+#   are already in PATH. Keeps nested shells from piling up duplicates.
+path_prepend() {
+    local i d
+    for (( i = $#; i >= 1; i-- )); do
+        d=${!i}
+        case ":$PATH:" in
+            *":$d:"*) ;;
+            *) PATH="$d${PATH:+:$PATH}" ;;
+        esac
+    done
+    export PATH
+}
+
 # User specific environment
-if ! [[ "$PATH" =~ "$HOME/.local/bin:$HOME/bin:" ]]; then
-    PATH="$HOME/.local/bin:$HOME/bin:$HOME/.cargo/bin:$PATH"
-fi
-export PATH
+path_prepend "$HOME/.local/bin" "$HOME/bin" "$HOME/.cargo/bin"
 
 # Uncomment the following line if you don't like systemctl's auto-paging feature:
 # export SYSTEMD_PAGER=
@@ -64,10 +76,10 @@ fi
 unset __conda_setup
 # <<< conda initialize <<<
 
-export PATH="$HOME/.config/emacs/bin:$PATH"
+path_prepend "$HOME/.config/emacs/bin"
 
 # Nautilus folder stack from bash
 [ -f ~/.local/share/nautilus-folder-stack/fstack.bash ] && . ~/.local/share/nautilus-folder-stack/fstack.bash
 
 # opencode
-export PATH="$HOME/.opencode/bin:$PATH"
+path_prepend "$HOME/.opencode/bin"
