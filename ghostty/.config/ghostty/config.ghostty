@@ -1,0 +1,47 @@
+# Ghostty terminal config. Installed to ~/.config/ghostty/config.ghostty.
+# Reload a running Ghostty with ctrl+shift+, ; list every option with
+# `ghostty +show-config --default --docs`.
+#
+# Keybinds are written  keybind = TRIGGER=ACTION
+# Valid modifiers are:
+#
+#     shift
+#     ctrl (alias: control)
+#     alt (alias: opt, option)
+#     super (alias: cmd, command)
+
+# --- Look -------------------------------------------------------------------
+
+# Pure black background.
+background = 000000
+
+# --- Windows ----------------------------------------------------------------
+
+# Open new windows full screen.
+fullscreen = true
+
+# Remember windows, tabs and splits across restarts.
+# (Ghostty currently honours this only on macOS; harmless on Linux.)
+window-save-state = always
+
+# --- Navigation -------------------------------------------------------------
+
+# ctrl+up: type `cd ..` and press Enter, i.e. go up one directory.
+keybind = ctrl+arrow_up=text:cd ..\n
+
+# alt+arrows: move focus to the split in that direction.
+keybind = alt+left=goto_split:left
+keybind = alt+right=goto_split:right
+keybind = alt+down=goto_split:down
+keybind = alt+up=goto_split:up
+
+# --- Copy and paste ---------------------------------------------------------
+
+# Selecting text with the mouse copies it to the system clipboard
+# (not just the primary selection), so ctrl+v pastes it anywhere.
+copy-on-select = clipboard
+
+# ctrl+c copies when text is selected. `performable:` means that with no
+# selection the keypress passes through to the shell, so ctrl+c still
+# interrupts the running program.
+keybind = performable:ctrl+c=copy_to_clipboard

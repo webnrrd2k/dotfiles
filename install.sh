@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Symlink every file in this repo's packages (bash/, bin/) into $HOME.
+# Symlink every file in this repo's packages (bash/, bin/, ghostty/) into $HOME.
 # Files are linked one at a time, so untracked files in ~/.bashrc.d or
 # ~/.local/bin are left alone. An existing real file is moved to NAME.bak.
 #
@@ -17,7 +17,7 @@ case "${1:-}" in
     *) echo "usage: $0 [--with-cn | --no-cn]" >&2; exit 2 ;;
 esac
 
-for pkg in bash bin; do
+for pkg in bash bin ghostty; do
     (cd "$repo/$pkg" && find . -type f) | while read -r rel; do
         rel=${rel#./}
         src="$repo/$pkg/$rel" dst="$HOME/$rel"

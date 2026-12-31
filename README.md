@@ -1,6 +1,6 @@
 # dotfiles
 
-My bash configuration and personal scripts for Fedora.
+My bash configuration, Ghostty terminal config and personal scripts for Fedora.
 
 ## Layout
 
@@ -11,6 +11,7 @@ Each top-level folder mirrors `$HOME`:
 | `bash/.bashrc` | `~/.bashrc` |
 | `bash/.bashrc.d/*.bash` | `~/.bashrc.d/` (sourced by `.bashrc`) |
 | `bin/.local/bin/*` | `~/.local/bin/` |
+| `ghostty/.config/ghostty/config.ghostty` | `~/.config/ghostty/config.ghostty` |
 
 ## Install
 
@@ -60,6 +61,61 @@ Cloning needs no login, but pushing from a new machine does: run
 API keys and other machine-local settings go in `~/.bashrc.d/*.local.bash`.
 `.bashrc` sources them like any other file, and `.gitignore` keeps them out
 of the repo.
+
+## Directory history
+
+`bash/.bashrc.d/dirhistory.bash` records every command you run together with
+the directory you typed it in, so you can later ask "what did I run in this
+project?". Your normal `~/.bash_history` is untouched; this is an extra log.
+
+It hooks `PROMPT_COMMAND` and appends one tab-separated line per command to
+`~/.local/state/bash/dirhistory.tsv`:
+
+```
+time                 exit  directory              command
+```
+
+Commands that bash leaves out of history (e.g. ones starting with a space when
+`HISTCONTROL` has `ignorespace`) are left out here too, which is handy for
+anything containing a secret. Pressing Enter on an empty line logs nothing.
+
+| Command | Shows |
+|---|---|
+| `dh` | commands run in the current directory |
+| `dh DIR` | commands run in `DIR` |
+| `dh -r [DIR]` | the same, plus every sub-directory (labelled `[sub/dir]`) |
+| `dh -n 20 ...` | only the last 20 matches |
+| Alt-h | fzf picker of this directory's commands; the pick goes on the command line |
+
+Each line shows the time, the exit status (`0` = success) and the command:
+
+```
+2026-12-31 07:54:46    0  echo in-top
+2026-12-31 07:54:46    1  [sub]  false
+```
+
+Notes: it only records from the moment it's installed; directories are stored
+as you reached them, so a folder visited through a symlink is filed under the
+symlink path; and the log is plain text, so `grep` works on it too.
+
+## Ghostty
+
+`ghostty/.config/ghostty/config.ghostty` is the config for the
+[Ghostty](https://ghostty.org) terminal. Each setting is commented in the
+file; in short:
+
+| Setting | Effect |
+|---|---|
+| `background = 000000` | black background |
+| `fullscreen = true` | new windows open full screen |
+| `window-save-state = always` | restore windows on restart (macOS only for now) |
+| ctrl+up | types `cd ..` and Enter |
+| alt+arrows | move between splits |
+| `copy-on-select = clipboard` | selecting text copies it to the clipboard |
+| ctrl+c | copies if text is selected, otherwise interrupts as usual |
+
+Reload a running Ghostty with ctrl+shift+, after editing. Check the file with
+`ghostty +validate-config`.
 
 ## Scripts
 
