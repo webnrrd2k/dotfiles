@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""pyappend: append numbered entries (and comments on them) to a text file.
+
+  pyappend FILE TEXT...          append TEXT as the next numbered entry
+  echo TEXT | pyappend FILE      same, with the text piped in
+  pyappend -header H FILE TEXT   put [H] above the entry
+  pyappend -q FILE TEXT          number it "QUESTION 3" instead of "3"
+  pyappend -c FILE TEXT          add TEXT as a comment on the last entry
+
+File layout:
+
+  1
+  [optional header]
+  first entry text
+  =========
+  2
+  second entry text
+  ----------
+  a comment on entry 2
+"""
+import argparse
+import os
+import re
+import sys
+
+MAIN_SEP = "========="
+COMMENT_SEP = "----------"
+ENTRY_NUM = re.compile(r"^(?:QUESTION )?(\d+)$")
+
+
+def next_entry_number(path):
+    """One more than the highest entry number in the file.
+
+    An entry number is the line at the very top of the file or right after a
+    MAIN_SEP line, so separators or numbers inside entry text don't throw
+    the count off.
+    """
+    highest = 0
+    at_entry_start = True
+    with open(path) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if at_entry_start:
+                m = ENTRY_NUM.match(line)
+                if m:
+                    highest = max(highest, int(m.group(1)))
+            at_entry_start = line == MAIN_SEP
+    return highest + 1
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Append text to FILE as a numbered entry, or as a comment on the last entry.",
+        epilog="examples:\n"
+               "  pyappend notes.txt 'motor starters close a coil circuit'\n"
+               "  xsel --clipboard | pyappend -header 'Ch 19' notes.txt\n"
+               "  pyappend -c notes.txt 'check this against NEC 501'",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("filename", help="the file to append to (created if missing)")
+    parser.add_argument("text", nargs="*",
+                        help="the text to append; if omitted, it is read from the pipe")
+    parser.add_argument("-header", "--header", help="a header shown as [HEADER] above the text")
+    parser.add_argument("-q", action="store_true", help="number the entry 'QUESTION N' instead of 'N'")
+    parser.add_argument("-c", "--comment", action="store_true",
+                        help="add the text as a comment on the last entry instead of a new entry")
+    args = parser.parse_args()
+
+    if args.text:
+        # Catch `pyappend 'some text' notes.txt` (text and file swapped), which
+        # would otherwise create a file named after the text.
+        if " " in args.filename and not os.path.exists(args.filename):
+            parser.error(f"'{args.filename}' looks like text, not a filename. "
+                         "The filename comes first: pyappend FILE TEXT...")
+        input_text = " ".join(args.text).strip()
+    elif sys.stdin.isatty():
+        parser.error("no text given. Use: pyappend FILE TEXT...  or  echo TEXT | pyappend FILE")
+    else:
+        input_text = sys.stdin.read().strip()
+
+    if not input_text:
+        print("pyappend: nothing to append (text is empty)", file=sys.stderr)
+        sys.exit(1)
+
+    path = args.filename
+    file_has_content = os.path.exists(path) and os.path.getsize(path) > 0
+
+    with open(path, "a") as f:
+        if args.comment:
+            if file_has_content:
+                f.write(f"{COMMENT_SEP}\n")
+        else:
+            num = next_entry_number(path) if file_has_content else 1
+            if file_has_content:
+                f.write(f"{MAIN_SEP}\n")
+            f.write(f"{'QUESTION ' if args.q else ''}{num}\n")
+        if args.header:
+            f.write(f"[{args.header}]\n")
+        f.write(f"{input_text}\n")
+
+
+if __name__ == "__main__":
+    main()

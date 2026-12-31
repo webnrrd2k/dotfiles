@@ -126,6 +126,9 @@ Reload a running Ghostty with ctrl+shift+, after editing. Check the file with
 | `mdfm` | Markdown helper |
 | `dirname-clean` | Clean text into a filesystem-friendly folder name (`cn` is the Rust version; see [cn](#cn)) |
 | `rotate`, `pre.py`, `post.py`, `before.py`, `sandr.py` | Small text and filename utilities |
+| `pyappend` | Append numbered entries or comments to a notes file: `pyappend notes.txt 'text'`, or pipe text in (`xsel -b \| pyappend notes.txt`). `-header H`, `-q` (number as `QUESTION N`), `-c` (comment on the last entry) |
+| `slice` | Python-style slice of each input line: `echo abcdef \| slice '[2:5]'` → `cde` |
+| `rq` | Search the Recoll index and show matching lines in context with page numbers; `-o` opens the first hit in Okular at that page. Scanned PDFs are OCR'd into `~/.cache/rq/ocr` (`rq --build-ocr-cache` does all of `~/Documents/school` up front). Needs `recoll`, `poppler-utils`, `ocrmypdf` |
 
 The Nautilus folder stack (`fstack`, `npush`, …) lives in its own repo:
 [nautilus-folder-stack](https://github.com/webnrrd2k/nautilus-folder-stack).

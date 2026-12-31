@@ -1,0 +1,255 @@
+#!/usr/bin/env python3
+"""rq: search the recoll index and show rga-style context with page numbers.
+
+  rq [-C N] [-l N] [-o] <recoll query...>
+  rq --build-ocr-cache        OCR every text-less PDF under ~/Documents/school (page-split cache)
+
+Text sources: PDFs with text -> pdftotext -layout (pages split on form feed).
+PDFs without text -> page-split OCR cache in ~/.cache/rq/ocr/<sha1>.txt (ocrmypdf --sidecar).
+Other documents -> odt2txt / pandoc / plain read / recollq -d, page 1.
+Originals are never modified.
+"""
+import argparse, hashlib, os, re, shlex, shutil, subprocess, sys, tempfile
+from pathlib import Path
+from urllib.parse import unquote
+
+CACHE = Path.home() / ".cache/rq/ocr"
+LOG = Path.home() / ".cache/rq/ocr_failures.log"
+SCHOOL = Path.home() / "Documents/school"
+ONDEMAND_MAX = 60   # pages; bigger uncached PDFs are not OCR'd during a query
+TTY = sys.stdout.isatty()
+C = {"file": "\033[35m", "pg": "\033[32m", "hit": "\033[1;31m", "dim": "\033[2m", "off": "\033[0m"} if TTY else \
+    {k: "" for k in ("file", "pg", "hit", "dim", "off")}
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, errors="replace", **kw)
+
+def sha1(path):
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+def pdf_has_text(path):
+    out = run(["pdftotext", "-l", "3", str(path), "-"]).stdout
+    return len(re.sub(r"\s", "", out)) >= 50
+
+def ocr_to_cache(path, quiet=True):
+    """Build page-split OCR text for a PDF; returns cache path or None."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    dest = CACHE / f"{sha1(path)}.txt"
+    if dest.exists():
+        return dest
+    tmp = dest.with_suffix(".tmp")
+    cmd = ["nice", "-n", "10", "ocrmypdf", "--force-ocr", "--rotate-pages", "--oversample", "300",
+           "-j", "4", "--output-type", "none", "--sidecar", str(tmp), str(path), "-"]
+    if quiet:
+        cmd.insert(4, "-q")
+    r = run(cmd)
+    if r.returncode != 0 or not tmp.exists():
+        tmp.unlink(missing_ok=True)
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(LOG, "a") as f:
+            f.write(f"{path}\texit {r.returncode}\t{r.stderr.strip().splitlines()[-1:] }\n")
+        return None
+    tmp.rename(dest)
+    return dest
+
+def pages_for(path):
+    """Return list of page texts (index 0 = page 1)."""
+    p = Path(path)
+    ext = p.suffix.lower()
+    if ext == ".pdf":
+        if pdf_has_text(p):
+            return run(["pdftotext", "-layout", str(p), "-"]).stdout.split("\f")
+        cached = CACHE / f"{sha1(p)}.txt"
+        if not cached.exists():
+            if not 0 < npages(p) <= ONDEMAND_MAX:
+                print(f"{C['dim']}({p.name}: not in OCR cache and too big to OCR now; page numbers unknown. "
+                      f"Run 'rq --build-ocr-cache'){C['off']}", file=sys.stderr)
+                return recoll_text(p)
+            print(f"{C['dim']}(OCR'ing {p.name}, first time only...){C['off']}", file=sys.stderr)
+            cached = ocr_to_cache(p)
+        return cached.read_text(errors="replace").split("\f") if cached else recoll_text(p)
+    if ext in (".odt", ".ods", ".odp", ".odg") and shutil.which("odt2txt"):
+        return [run(["odt2txt", str(p)]).stdout]
+    if ext in (".txt", ".md", ".org", ".csv", ".py", ".sh", ".tex", ".css", ".json", ".yml", ".yaml"):
+        return [p.read_text(errors="replace")]
+    if ext in (".docx", ".html", ".htm", ".epub", ".rtf") and shutil.which("pandoc"):
+        r = run(["pandoc", "-t", "plain", "--wrap=none", str(p)])
+        if r.returncode == 0:
+            return [r.stdout]
+    return recoll_text(p)
+
+def recoll_text(p):
+    """Recoll's own extracted text for one file (no page breaks)."""
+    r = run(["recollq", "-d", "-n", "1", f'dir:"{p.parent}" filename:"{p.name}"'])
+    body = r.stdout.split("\n", 3)
+    return [body[3] if len(body) > 3 else ""]
+
+def npages(p):
+    m = re.search(r"^Pages:\s+(\d+)", run(["pdfinfo", str(p)]).stdout, re.M)
+    return int(m.group(1)) if m else 0
+
+FIELD = re.compile(r'\b\w+:("[^"]*"|\S+)')
+def terms_from_query(q):
+    q = FIELD.sub(" ", q)
+    phrases = re.findall(r'"([^"]+)"', q)
+    q = re.sub(r'"[^"]*"', " ", q)
+    words = [w.strip("()+") for w in q.split()]
+    words = [w for w in words if w and w.upper() not in ("OR", "AND", "NOT") and not w.startswith("-")]
+    return [t for t in phrases if t.strip()], words
+
+def term_regex(t):
+    parts = []
+    for ch in t:
+        if ch in "sS":
+            parts.append("[S5$]")
+        elif ch == "5":
+            parts.append("[5S]")
+        elif ch in "-_":
+            parts.append(r"[-_\s]?")
+        elif ch.isspace():
+            parts.append(r"\s+")
+        else:
+            parts.append(re.escape(ch))
+    rx = "".join(parts)
+    # only use OCR-tolerant form for code-like terms (mix of letters and digits)
+    if not (re.search(r"\d", t) and re.search(r"[A-Za-z]", t)):
+        rx = re.escape(t).replace(r"\ ", r"\s+")
+    return rx
+
+def search_files(query, limit):
+    r = run(["recollq", "-C", "-b", "-n", str(limit), query])
+    files = []
+    for line in r.stdout.splitlines():
+        if line.startswith("file://"):
+            files.append(unquote(line[7:].strip()))
+    return files
+
+def show(path, tiers, ctx, maxm):
+    pages = pages_for(path)
+    split = [t.splitlines() for t in pages]
+    # use the strictest tier that matches anything in this file
+    rx = tiers[-1]
+    for t in tiers:
+        if any(t.search(ln) for lines in split for ln in lines):
+            rx = t
+            break
+    hl = tiers[-1]
+    first_page = None
+    blocks = []
+    shown = extra = 0
+    for pno, lines in enumerate(split, 1):
+        hits = [i for i, ln in enumerate(lines) if rx.search(ln)]
+        if not hits:
+            continue
+        if shown >= maxm:
+            extra += len(hits)
+            continue
+        if shown + len(hits) > maxm:
+            extra += shown + len(hits) - maxm
+            hits = hits[:maxm - shown]
+        shown += len(hits)
+        first_page = first_page or pno
+        want = set()
+        for i in hits:
+            want.update(range(max(0, i - ctx), min(len(lines), i + ctx + 1)))
+        prev = None
+        out = []
+        for i in sorted(want):
+            if prev is not None and i != prev + 1:
+                out.append(f"{C['dim']}--{C['off']}")
+            ln = lines[i].rstrip()
+            sep = ":" if i in hits else "-"
+            if i in hits:
+                ln = hl.sub(lambda m: f"{C['hit']}{m.group(0)}{C['off']}", ln)
+            out.append(f"{C['pg']}p{pno}{sep}{i + 1}{C['off']}{sep} {ln}")
+            prev = i
+        blocks.append("\n".join(out))
+    if blocks:
+        print(f"{C['file']}{path}{C['off']}")
+        print(f"\n{C['dim']}--{C['off']}\n".join(blocks))
+        if extra:
+            print(f"{C['dim']}(+{extra} more matching lines; raise -m){C['off']}")
+        print()
+    return first_page
+
+def build_cache(max_pages=0):
+    seen = set()
+    pdfs = sorted(SCHOOL.rglob("*.pdf"))
+    todo = []
+    for p in pdfs:
+        try:
+            if p.is_file() and not pdf_has_text(p):
+                h = sha1(p)
+                if h not in seen:
+                    seen.add(h)
+                    todo.append(p)
+        except OSError:
+            pass
+    done = sum((CACHE / f"{sha1(p)}.txt").exists() for p in todo)
+    todo.sort(key=npages)   # small files first; big scanned books last
+    if max_pages:
+        ok = lambda q: 0 < npages(q) <= max_pages   # unknown page count (0) counts as too big
+        skipped = [q for q in todo if not ok(q)]
+        todo = [q for q in todo if ok(q)]
+        for q in skipped:
+            print(f"skipping ({npages(q)} p > --max-pages {max_pages}): {q.relative_to(SCHOOL)}", flush=True)
+    print(f"{len(todo)} unique text-less PDFs, {done} already cached", flush=True)
+    fails = 0
+    for n, p in enumerate(todo, 1):
+        if (CACHE / f"{sha1(p)}.txt").exists():
+            continue
+        print(f"[{n}/{len(todo)}] ({npages(p)} p) {p.relative_to(SCHOOL)}", flush=True)
+        if ocr_to_cache(p) is None:
+            fails += 1
+            print("   FAILED (see ~/.cache/rq/ocr_failures.log)", flush=True)
+    print(f"done; {fails} failed", flush=True)
+
+def main():
+    ap = argparse.ArgumentParser(prog="rq", description="recoll search with rga-style context and page numbers")
+    ap.add_argument("-C", type=int, default=10, metavar="N", help="lines of context (default 10)")
+    ap.add_argument("-l", type=int, default=10, metavar="N", help="max files (default 10)")
+    ap.add_argument("-m", type=int, default=5, metavar="N", help="max matching lines per file (default 5)")
+    ap.add_argument("-o", "--open", action="store_true", help="open first hit in okular at its page")
+    ap.add_argument("--build-ocr-cache", action="store_true", help="OCR all text-less PDFs under ~/Documents/school")
+    ap.add_argument("--max-pages", type=int, default=0, metavar="N",
+                    help="with --build-ocr-cache: skip PDFs longer than N pages (default: no limit)")
+    ap.add_argument("query", nargs="*")
+    a = ap.parse_args()
+    if a.build_ocr_cache:
+        return build_cache(a.max_pages)
+    if not a.query:
+        ap.error("give a recoll query")
+    query = " ".join(a.query)
+    phrases, words = terms_from_query(query)
+    terms = phrases + words
+    if not terms:
+        ap.error("query has no plain terms to show context for")
+    anyrx = re.compile("|".join(term_regex(t) for t in terms), re.I)
+    tiers = []
+    if len(words) > 1:   # all unquoted words in order on one line, then any term
+        tiers.append(re.compile(r"\W+".join(term_regex(w) for w in words), re.I))
+        tiers.append(re.compile("".join(f"(?=.*(?:{term_regex(w)}))" for w in words), re.I))
+    tiers.append(anyrx)
+    files = search_files(query, a.l)
+    if not files:
+        print("no results", file=sys.stderr)
+        return 1
+    first = None
+    for f in files:
+        pg = show(f, tiers, a.C, a.m)
+        if pg and first is None:
+            first = (f, pg)
+    if first is None:
+        print(f"{C['dim']}(recoll matched {len(files)} file(s), but no line matched the terms; "
+              f"try 'recollq -A -p 5 {shlex.quote(query)}'){C['off']}", file=sys.stderr)
+    if a.open and first:
+        subprocess.Popen(["okular", "--page", str(first[1]), first[0]], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main() or 0)
