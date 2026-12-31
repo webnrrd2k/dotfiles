@@ -23,8 +23,8 @@ if [ -d ~/.bashrc.d ]; then
     done
 fi
 unset rc
-. "/home/jeff/.deno/env"
-source /home/jeff/.local/share/bash-completion/completions/deno.bash
+. "$HOME/.deno/env"
+source "$HOME"/.local/share/bash-completion/completions/deno.bash
 
 if [ "$USER" == "root" ]; then
     # Change background to dark red for root user
@@ -39,11 +39,11 @@ fi
 # !! Contents within this block are managed by juliaup !!
 
 case ":$PATH:" in
-    *:/home/jeff/.juliaup/bin:*)
+    *:"$HOME/.juliaup/bin":*)
         ;;
 
     *)
-        export PATH=/home/jeff/.juliaup/bin${PATH:+:${PATH}}
+        export PATH=$HOME/.juliaup/bin${PATH:+:${PATH}}
         ;;
 esac
 
@@ -51,14 +51,14 @@ esac
 
 # >>> conda initialize >>>
 # !! Contents within this block are managed by 'conda init' !!
-__conda_setup="$('/home/jeff/miniconda3/bin/conda' 'shell.bash' 'hook' 2> /dev/null)"
+__conda_setup="$("$HOME/miniconda3/bin/conda" 'shell.bash' 'hook' 2> /dev/null)"
 if [ $? -eq 0 ]; then
     eval "$__conda_setup"
 else
-    if [ -f "/home/jeff/miniconda3/etc/profile.d/conda.sh" ]; then
-        . "/home/jeff/miniconda3/etc/profile.d/conda.sh"
+    if [ -f "$HOME/miniconda3/etc/profile.d/conda.sh" ]; then
+        . "$HOME/miniconda3/etc/profile.d/conda.sh"
     else
-        export PATH="/home/jeff/miniconda3/bin:$PATH"
+        export PATH="$HOME/miniconda3/bin:$PATH"
     fi
 fi
 unset __conda_setup
@@ -68,3 +68,6 @@ export PATH="$HOME/.config/emacs/bin:$PATH"
 
 # Nautilus folder stack from bash
 [ -f ~/.local/share/nautilus-folder-stack/fstack.bash ] && . ~/.local/share/nautilus-folder-stack/fstack.bash
+
+# opencode
+export PATH="$HOME/.opencode/bin:$PATH"

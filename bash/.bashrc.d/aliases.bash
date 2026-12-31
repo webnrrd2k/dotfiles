@@ -118,7 +118,7 @@ alias rmdirs='rm -r */'												## Remove all directory (recursive), leaving 
 
 alias rmm="rm *.webm; rm *.mkv; rm *.mp4;"
 alias rs="rsync -avhP --ignore-existing "
-alias rsp-dl="cd /run/user/1000/gvfs/mtp:host=SAMSUNG_SAMSUNG_Android_*/'Internal storage/Download/' && find . -type f -mtime -30 -print0 | rsync -rtvP --ignore-existing --files-from=- --from0 ./ /home/jeff/Documents/books_reorganized/unsorted/"
+alias rsp-dl="cd /run/user/1000/gvfs/mtp:host=SAMSUNG_SAMSUNG_Android_*/'Internal storage/Download/' && find . -type f -mtime -30 -print0 | rsync -rtvP --ignore-existing --files-from=- --from0 ./ $HOME/Documents/books_reorganized/unsorted/"
 alias rss="rsync -hvrPt "
 
 alias set_anthropic_api_key='ANTHROPIC_API_KEY=$(cat ~/.config/booksort/api_key)'
@@ -141,12 +141,37 @@ alias x2='xsel --clipboard'
 alias x3='xsel --primary'
 alias x4='xsel --secondary'
 
+# --- yt-dlp shortcuts ----------------------------------------------------
+# All of these keep download-archive.txt in the current folder, so re-running
+# in the same folder skips anything already downloaded.
+
+# yt-dl URL...      download video(s), named by title
 alias yt-dl='yt-dlp --download-archive download-archive.txt -o "%(title)s.%(ext)s"'
+# yt-dlpa URL...    best-quality mp3 with thumbnail and tags, "Artist - Title.mp3"
 alias yt-dlpa='yt-dlp -x --audio-format mp3 --audio-quality 0 --embed-thumbnail --download-archive download-archive.txt --add-metadata --parse-metadata "playlist_index:%(track_number)s" -o "%(artist)s - %(title)s.%(ext)s"'
 #alias yt-dlpa='yt-dlp -x --audio-format mp3 --audio-quality 0 --embed-thumbnail --download-archive download-archive.txt --add-metadata --parse-metadata "playlist_index:%(playlist_index)s" -o "%(artist)s - %(title)s.%(ext)s"'
+# yt-dlpl URL...    download nothing, just mark the URL(s) as done in the archive
 alias yt-dlpl="yt-dlp --force-write-archive -s --download-archive download-archive.txt"
-alias yt-dlmix='yt-dlp -I 1:150  --download-archive download-archive.txt --yes-playlist -x --audio-format mp3 -o "%(playlist_title)s/%(playlist_index)03d - %(artist)s - %(title)s.%(ext)s" "$1"'
-alias yt-ppl='yt-dlp --flat-playlist --print title $1'
+
+# These two take arguments, so they're functions (an alias can't use $1).
+unalias yt-dlmix yt-ppl 2>/dev/null
+
+# yt-dlmix URL [MAX]   download a playlist or mix as mp3s into a folder named
+#                      after it, numbered "001 - Artist - Title.mp3".
+#                      Only the first MAX items (default 250).
+yt-dlmix() {
+    if (( $# < 1 || $# > 2 )); then echo "usage: yt-dlmix URL [MAX]" >&2; return 2; fi
+    yt-dlp -I "1:${2:-250}" --download-archive download-archive.txt --yes-playlist \
+        -x --audio-format mp3 \
+        -o "%(playlist_title)s/%(playlist_index)03d - %(artist)s - %(title)s.%(ext)s" \
+        "$1"
+}
+
+# yt-ppl URL...        list the titles in a playlist without downloading
+yt-ppl() {
+    if (( $# < 1 )); then echo "usage: yt-ppl URL..." >&2; return 2; fi
+    yt-dlp --flat-playlist --print title "$@"
+}
 
 # =================================================
 # OLD ALIASES
@@ -176,7 +201,7 @@ alias yt-ppl='yt-dlp --flat-playlist --print title $1'
 # alias ve='python3 -m venv ./venv'
 # alias va='source ./venv/bin/activate'
 
-# alias ss2usb="rsync -rcP /home/jeff/Documents/school/ /run/media/jeff/usb-disk/school/"
+# alias ss2usb="rsync -rcP $HOME/Documents/school/ /run/media/jeff/usb-disk/school/"
 
 # alias q='exit'
 # # Recursivly removes subdirectories, dotfiles, *everything* 

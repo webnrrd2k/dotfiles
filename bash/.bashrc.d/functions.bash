@@ -56,7 +56,7 @@ termtitle() {
 
 #remount-lacie() {
 #  umount /dev/sda1
-#  mount -o rw /dev/sda1 /home/jeff/mnt-usb/
+#  mount -o rw /dev/sda1 $HOME/mnt-usb/
 #}
 
 genpw() {
