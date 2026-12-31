@@ -12,6 +12,7 @@ Each top-level folder mirrors `$HOME`:
 | `bash/.bashrc.d/*.bash` | `~/.bashrc.d/` (sourced by `.bashrc`) |
 | `bin/.local/bin/*` | `~/.local/bin/` |
 | `ghostty/.config/ghostty/config.ghostty` | `~/.config/ghostty/config.ghostty` |
+| `emacs-org/.config/emacs-org/init.el` | `~/.config/emacs-org/init.el` (see [org](#org-simple-emacs-for-org-mode)) |
 
 ## Install
 
@@ -117,6 +118,35 @@ file; in short:
 Reload a running Ghostty with ctrl+shift+, after editing. Check the file with
 `ghostty +validate-config`.
 
+## org: simple Emacs for org-mode
+
+`org` starts a second, much smaller Emacs setup just for school TODOs,
+capture and the agenda. Plain `emacs` still starts Doom, unchanged. The
+config is `emacs-org/.config/emacs-org/init.el` (commented throughout); it
+uses only what ships with Emacs 30, so there is nothing to install.
+
+| Command | Does |
+|---|---|
+| `org` | open on the dashboard, or bring the running one to the front |
+| `org FILE...` | open files in it |
+| `org -nw` | run inside the terminal |
+
+Inside it, **F5** opens a menu with everything: add an assignment, test,
+task or note (it asks which course); dashboard, week view, all TODOs; mark
+done, change state, set due date, schedule, move; and a cheat sheet (`?`).
+Ordinary keys work: C-c / C-x / C-v copy, cut, paste with text selected,
+C-z undo, C-s save, C-f find. Files save themselves a few seconds after you
+stop typing, and backup/auto-save files go to `~/.cache/emacs-org/` instead
+of the org folder.
+
+**Files.** The agenda reads every `.org` file directly in
+`~/Documents/school/usr/org/`: one file per course plus `inbox.org`. A new
+course file shows up automatically. At the end of a semester, move the files
+to that semester's folder (e.g. `~/Documents/school/2027/spring/org/`).
+
+The dashboard (shown at startup) is the next two weeks of deadlines,
+then anything IN-PROGRESS or WAITING, then TODOs with no date.
+
 ## Scripts
 
 | Script | What it does |
@@ -128,6 +158,7 @@ Reload a running Ghostty with ctrl+shift+, after editing. Check the file with
 | `rotate`, `pre.py`, `post.py`, `before.py`, `sandr.py` | Small text and filename utilities |
 | `pyappend` | Append numbered entries or comments to a notes file: `pyappend notes.txt 'text'`, or pipe text in (`xsel -b \| pyappend notes.txt`). `-header H`, `-q` (number as `QUESTION N`), `-c` (comment on the last entry) |
 | `slice` | Python-style slice of each input line: `echo abcdef \| slice '[2:5]'` → `cde` |
+| `org` | Start the simple org-mode Emacs (see [org](#org-simple-emacs-for-org-mode)) |
 | `rq` | Search the Recoll index and show matching lines in context with page numbers; `-o` opens the first hit in Okular at that page. Scanned PDFs are OCR'd into `~/.cache/rq/ocr` (`rq --build-ocr-cache` does all of `~/Documents/school` up front). Needs `recoll`, `poppler-utils`, `ocrmypdf` |
 
 The Nautilus folder stack (`fstack`, `npush`, …) lives in its own repo:

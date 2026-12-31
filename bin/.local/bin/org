@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# org: open the simple org-mode Emacs (config: ~/.config/emacs-org/init.el).
+# Plain `emacs` still starts Doom; this is a separate, smaller setup.
+#
+#   org            open it on the agenda dashboard, or bring it to the front
+#   org FILE...    open files in it
+#   org -nw        run it inside this terminal instead of in a window
+conf="$HOME/.config/emacs-org"
+
+for arg in "$@"; do
+    case $arg in -nw|-t|--no-window-system) exec emacs --init-directory "$conf" "$@" ;; esac
+done
+
+# No graphical session (e.g. over ssh): run in the terminal.
+if [ -z "${DISPLAY}${WAYLAND_DISPLAY}" ]; then
+    exec emacs -nw --init-directory "$conf" "$@"
+fi
+
+# Already running? Reuse it instead of starting a second copy.
+if emacsclient -s org -e t >/dev/null 2>&1; then
+    if [ $# -gt 0 ]; then
+        exec emacsclient -s org -n "$@"
+    fi
+    exec emacsclient -s org -n -e '(my/org-raise)' >/dev/null
+fi
+
+# Start it detached, so the terminal stays free.
+setsid -f emacs --init-directory "$conf" "$@" >/dev/null 2>&1
