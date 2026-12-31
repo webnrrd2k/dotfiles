@@ -13,6 +13,7 @@ Each top-level folder mirrors `$HOME`:
 | `bin/.local/bin/*` | `~/.local/bin/` |
 | `ghostty/.config/ghostty/config.ghostty` | `~/.config/ghostty/config.ghostty` |
 | `emacs-org/.config/emacs-org/init.el` | `~/.config/emacs-org/init.el` (see [org](#org-simple-emacs-for-org-mode)) |
+| `doom/.config/doom/*.el` | `~/.config/doom/` (Doom Emacs config; see [Doom](#doom-emacs)) |
 
 ## Install
 
@@ -117,6 +118,19 @@ file; in short:
 
 Reload a running Ghostty with ctrl+shift+, after editing. Check the file with
 `ghostty +validate-config`.
+
+## Doom Emacs
+
+`doom/.config/doom/` holds the Doom Emacs config (`init.el` modules,
+`config.el` settings, `packages.el`), so plain `emacs` gets the same setup
+on every machine. Doom itself is installed separately into `~/.config/emacs`
+(see the [Doom install guide](https://github.com/doomemacs/doomemacs#install)).
+After changing `init.el` or `packages.el`, run `doom sync`; changes to
+`config.el` only need an Emacs restart.
+
+Customizations here: vim keys everywhere (`evil +everywhere`), centaur-tabs,
+the agenda reading every `.org` file under `~/Documents/school/usr/org/`,
+`C-c a` for the agenda, the menu bar, and opening full screen (F11 toggles).
 
 ## org: simple Emacs for org-mode
 
