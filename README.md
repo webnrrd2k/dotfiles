@@ -140,9 +140,18 @@ stop typing, and backup/auto-save files go to `~/.cache/emacs-org/` instead
 of the org folder.
 
 **Files.** The agenda reads every `.org` file directly in
-`~/Documents/school/usr/org/`: one file per course plus `inbox.org`. A new
-course file shows up automatically. At the end of a semester, move the files
-to that semester's folder (e.g. `~/Documents/school/2027/spring/org/`).
+`~/Documents/school/usr/org/`: one file per course, `school_admin.org`
+(financial aid, parking, registration, paperwork) and `inbox.org`. A new
+course file shows up automatically. At the end of a semester, move the course
+files to that semester's folder (e.g. `~/Documents/school/2027/spring/org/`);
+`school_admin.org` and `inbox.org` stay.
+
+The agenda also reads `~/Documents/org/work.org`: job tasks and hours.
+F5 → Clock in / Clock out times a shift live (a running clock survives
+quitting Emacs); F5 → Log a shift enters one afterwards (date, start, end,
+note). Each shift becomes a heading under "Hours worked". F5 → Hours report
+refreshes two tables at the end of the file: this week by day, and the last
+8 weeks by week.
 
 The dashboard (shown at startup) is the next two weeks of deadlines,
 then anything IN-PROGRESS or WAITING, then TODOs with no date.

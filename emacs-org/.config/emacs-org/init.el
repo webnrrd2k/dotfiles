@@ -17,11 +17,18 @@
 Every .org file directly in this folder (not sub-folders) feeds the agenda.
 At the end of a semester, move the files to e.g. ../../2027/spring/org/.")
 
+(defvar my/org-work-file (expand-file-name "~/Documents/org/work.org")
+  "Job tasks and hours worked. Kept apart from school, but on the same agenda.")
+
+(defvar my/org-admin-file (expand-file-name "school_admin.org" my/org-dir)
+  "School admin: financial aid, parking, registration, paperwork.
+Stays in `my/org-dir' between semesters.")
+
 (setq org-directory my/org-dir
       org-default-notes-file (expand-file-name "inbox.org" my/org-dir)
       ;; A folder here means "every .org file in it", re-read each time, so a
       ;; new course file shows up in the agenda without editing this config.
-      org-agenda-files (list my/org-dir))
+      org-agenda-files (list my/org-dir my/org-work-file))
 
 ;;;; Ordinary keys and a friendlier screen ----------------------------------
 
@@ -96,11 +103,13 @@ At the end of a semester, move the files to e.g. ../../2027/spring/org/.")
   (interactive)
   (org-agenda nil "d"))
 
-;;;; Picking a course --------------------------------------------------------
+;;;; Picking a course or file ------------------------------------------------
 
 (defun my/org-files ()
-  "The org files in `my/org-dir' (skipping hidden and #autosave# files)."
-  (directory-files my/org-dir t "\\`[^.#].*\\.org\\'"))
+  "The org files in `my/org-dir' (skipping hidden and #autosave# files),
+plus the work file."
+  (append (directory-files my/org-dir t "\\`[^.#].*\\.org\\'")
+          (list my/org-work-file)))
 
 (defun my/org-file-title (file)
   "FILE's #+TITLE, or its name if it has none."
@@ -110,15 +119,34 @@ At the end of a semester, move the files to e.g. ../../2027/spring/org/.")
         (string-trim (match-string 1))
       (file-name-base file))))
 
-(defun my/org-pick-course ()
-  "Ask which course (by title) and return its file. Used by capture."
+(defun my/org-pick-file (&optional prompt)
+  "Ask which file (by title) and return it. Used by capture."
   (let* ((choices (mapcar (lambda (f) (cons (my/org-file-title f) f)) (my/org-files)))
-         (pick (completing-read "Which course? " choices nil t)))
+         (pick (completing-read (or prompt "Which file? ") choices nil t)))
     (cdr (assoc pick choices))))
 
+(defun my/org-pick-course ()
+  "Ask which course (by title) and return its file. Used by capture."
+  (my/org-pick-file "Which course? "))
+
+(defun my/org-pick-section ()
+  "In the capture target file, ask which top-level heading to file under."
+  (let ((heads (org-map-entries (lambda () (cons (org-get-heading t t t t) (point)))
+                                "LEVEL=1")))
+    (goto-char (cdr (assoc (completing-read "Which section? " heads nil t) heads)))))
+
+(defun my/org-optional-deadline ()
+  "For capture: ask whether there's a due date; return a DEADLINE line or \"\"."
+  (if (y-or-n-p "Is there a due date? ")
+      (concat "DEADLINE: "
+              (format-time-string (org-time-stamp-format nil)
+                                  (org-read-date nil t nil "Due date: "))
+              "\n")
+    ""))
+
 ;;;; Capture: add things quickly ---------------------------------------------
-;; Each template asks for the course, then files the entry under a heading in
-;; that course's file (the heading is created if it isn't there).
+;; Course templates ask for the course, then file the entry under a heading
+;; in that course's file (the heading is created if it isn't there).
 
 (setq org-capture-templates
       '(("a" "Assignment, with due date" entry
@@ -127,17 +155,108 @@ At the end of a semester, move the files to e.g. ../../2027/spring/org/.")
         ("t" "Test or quiz, with date and time" entry
          (file+headline my/org-pick-course "Tests & Quizzes")
          "* TODO TEST: %^{Test or quiz}\nDEADLINE: %^{When}T\n%?")
-        ("k" "Task (into the inbox)" entry
-         (file+headline org-default-notes-file "Tasks")
-         "* TODO %^{Task}\n%?")
         ("n" "Note for a course" entry
          (file+headline my/org-pick-course "Notes")
-         "* %^{Note title}\n%U\n%?")))
+         "* %^{Note title}\n%U\n%?")
+        ("e" "School admin (financial aid, parking, forms…)" entry
+         (file+function my/org-admin-file my/org-pick-section)
+         "* TODO %^{Admin task}\n%(my/org-optional-deadline)%?")
+        ("w" "Work task" entry
+         (file+headline my/org-work-file "Tasks")
+         "* TODO %^{Work task}\n%(my/org-optional-deadline)%?")
+        ("k" "Task (into the inbox)" entry
+         (file+headline org-default-notes-file "Tasks")
+         "* TODO %^{Task}\n%(my/org-optional-deadline)%?")))
 
 (defun my/org-capture-assignment () "Add an assignment." (interactive) (org-capture nil "a"))
 (defun my/org-capture-test ()       "Add a test or quiz." (interactive) (org-capture nil "t"))
-(defun my/org-capture-task ()       "Add a task to the inbox." (interactive) (org-capture nil "k"))
 (defun my/org-capture-note ()       "Add a note to a course." (interactive) (org-capture nil "n"))
+(defun my/org-capture-admin ()      "Add a school admin task." (interactive) (org-capture nil "e"))
+(defun my/org-capture-work ()       "Add a work task." (interactive) (org-capture nil "w"))
+(defun my/org-capture-task ()       "Add a task to the inbox." (interactive) (org-capture nil "k"))
+
+;;;; Work hours --------------------------------------------------------------
+;; Each shift is a heading under "Hours worked" in the work file, holding a
+;; CLOCK line. Clock in/out times it live; "Log a shift" enters it afterwards.
+;; "Hours report" refreshes the weekly tables at the end of the work file.
+
+(require 'org-clock)
+(setq org-clock-persist t                      ; a running clock survives quitting Emacs
+      org-clock-persist-query-resume nil       ; ...and resumes without asking
+      org-clock-persist-file (expand-file-name "emacs-org/org-clock-save.el"
+                                               (or (getenv "XDG_CACHE_HOME") "~/.cache"))
+      org-clock-into-drawer t
+      org-clock-out-remove-zero-time-clocks t  ; clocking in and straight out leaves no 0:00 line
+      org-duration-format '(("h" . nil) (special . h:mm)))  ; 26:30, not 1d 2:30
+(org-clock-persistence-insinuate)
+
+(defun my/org-goto-work-heading (heading)
+  "Open the work file at top-level HEADING, creating the heading if missing."
+  (find-file my/org-work-file)
+  (widen)
+  (goto-char (point-min))
+  (unless (re-search-forward (format "^\\* %s[ \t]*$" (regexp-quote heading)) nil t)
+    (goto-char (point-max))
+    (insert "\n* " heading)))
+
+(defun my/org-new-shift (title)
+  "Add a shift heading TITLE at the end of \"Hours worked\"; leave point on it."
+  (my/org-goto-work-heading "Hours worked")
+  (org-end-of-subtree t t)
+  (unless (bolp) (insert "\n"))
+  (insert "** " title "\n")
+  (forward-line -1))
+
+(defun my/org-clock-in-work ()
+  "Start timing a work shift now."
+  (interactive)
+  (if (org-clocking-p)
+      (message "Already clocked in since %s (F5 → Clock out first)"
+               (format-time-string "%H:%M" org-clock-start-time))
+    (my/org-new-shift (format-time-string "%Y-%m-%d %a shift"))
+    (org-clock-in)
+    (save-buffer)))
+
+(defun my/org-clock-out-work ()
+  "Stop timing the current shift."
+  (interactive)
+  (if (not (org-clocking-p))
+      (message "Not clocked in")
+    (org-clock-out)
+    (with-current-buffer (find-file-noselect my/org-work-file) (save-buffer))))
+
+(defun my/org-log-shift ()
+  "Enter a shift after the fact: date, start time, end time, optional note."
+  (interactive)
+  (let* ((day   (org-read-date nil nil nil "Date worked (Enter = today): "))
+         (start (read-string "Start time (e.g. 8:00 or 13:30): "))
+         (end   (read-string "End time: "))
+         (note  (read-string "Note (optional): "))
+         (t0 (org-time-string-to-time (concat day " " start)))
+         (t1 (org-time-string-to-time (concat day " " end))))
+    (when (time-less-p t1 t0)                  ; past midnight: end is next day
+      (setq t1 (time-add t1 (* 24 3600))))
+    (my/org-new-shift (concat (format-time-string "%Y-%m-%d %a shift" t0)
+                              (if (string-empty-p note) "" (concat ": " note))))
+    (forward-line 1)
+    (insert (format ":LOGBOOK:\nCLOCK: %s--%s\n:END:\n"
+                    (format-time-string "[%Y-%m-%d %a %H:%M]" t0)
+                    (format-time-string "[%Y-%m-%d %a %H:%M]" t1)))
+    (forward-line -2)
+    (org-clock-update-time-maybe)               ; adds "=> h:mm"
+    (save-buffer)
+    (message "Logged %s" (org-duration-from-minutes
+                          (/ (float-time (time-subtract t1 t0)) 60)))))
+
+(defun my/org-hours-report ()
+  "Refresh and show the weekly hours tables in the work file."
+  (interactive)
+  (my/org-goto-work-heading "Hours report")
+  (org-update-all-dblocks)
+  (save-buffer)
+  (my/org-goto-work-heading "Hours report")
+  (org-fold-show-subtree)
+  (recenter 0))
 
 ;;;; Commands that work the same in the agenda and in a file -----------------
 
@@ -168,10 +287,10 @@ At the end of a semester, move the files to e.g. ../../2027/spring/org/.")
   (interactive)
   (call-interactively (if (my/in-agenda-p) #'org-agenda-refile #'org-refile)))
 
-(defun my/org-open-course ()
-  "Open a course file."
+(defun my/org-open-file ()
+  "Open a course, admin or work file."
   (interactive)
-  (find-file (my/org-pick-course)))
+  (find-file (my/org-pick-file)))
 
 (defun my/org-open-inbox ()
   "Open the inbox."
@@ -197,6 +316,8 @@ In an org file
   C-c C-d     set due date (deadline)
   C-c C-s     schedule
   C-c C-w     move (refile) to another heading
+  C-c C-x C-i / C-c C-x C-o   clock in / out on the heading under the cursor
+  C-c C-c     on a #+BEGIN: clocktable line, refresh that table
 
 In the agenda
   n / p       next / previous line
@@ -215,18 +336,25 @@ Anywhere
 (require 'transient)
 
 (transient-define-prefix my/org-menu ()
-  "Everything for school TODOs, capture and the agenda."
+  "Everything for school and work TODOs, capture, hours and the agenda."
   [["Add"
     ("a" "Assignment (due date)" my/org-capture-assignment)
     ("t" "Test or quiz"          my/org-capture-test)
-    ("k" "Task (inbox)"          my/org-capture-task)
-    ("n" "Note for a course"     my/org-capture-note)]
+    ("n" "Note for a course"     my/org-capture-note)
+    ("e" "School admin task"     my/org-capture-admin)
+    ("w" "Work task"             my/org-capture-work)
+    ("k" "Task (inbox)"          my/org-capture-task)]
    ["See"
     ("d" "Dashboard"             my/org-dashboard)
-    ("w" "Week view"             org-agenda-list)
+    ("v" "Week view"             org-agenda-list)
     ("T" "All TODOs"             org-todo-list)
-    ("o" "Open a course file"    my/org-open-course)
+    ("o" "Open a file"           my/org-open-file)
     ("i" "Open the inbox"        my/org-open-inbox)]
+   ["Work hours"
+    ("c" "Clock in"              my/org-clock-in-work)
+    ("C" "Clock out"             my/org-clock-out-work)
+    ("L" "Log a shift"           my/org-log-shift)
+    ("H" "Hours report"          my/org-hours-report)]
    ["This item"
     ("D" "Mark DONE"             my/org-mark-done)
     ("s" "Change state…"         my/org-set-state)
